@@ -13,6 +13,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="사과농장">
 <title>사과농장 플래너 🍎</title>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <style>
 @font-face{font-family:'MaruBuri';src:url('fonts/MaruBuri-Regular.ttf') format('truetype');font-weight:400 600;font-display:swap}
 @font-face{font-family:'MaruBuri';src:url('fonts/MaruBuri-Bold.ttf') format('truetype');font-weight:700 900;font-display:swap}
@@ -159,6 +162,7 @@ aside,main{position:relative;z-index:1}
 .sheet .row.sm button{padding:12px 6px;font-size:14px}.sheet .row.sm .no{flex:.7}.no.danger{color:#B3261E}
 .sheet input[type=date]{margin-top:8px;cursor:pointer}
 .sync{display:inline-flex;align-items:center;gap:6px;margin-top:6px;font-size:12px;font-weight:700;background:#fff;border:2px solid var(--border);border-radius:999px;padding:2px 10px;color:var(--text)}.sync i{width:8px;height:8px;border-radius:50%;background:#B8AEA6;display:inline-block}.sync.ok i{background:var(--leaf)}.sync.wait i{background:#FFC83A}.sync:empty{display:none}
+.syncbtn{display:inline-flex;align-items:center;vertical-align:middle;margin:6px 0 0 6px;font-size:12px;font-weight:800;background:#fff;border:2px solid var(--border);border-radius:999px;padding:3px 12px;color:var(--text)}.syncbtn:hover{background:#FFF3E4}
 [hidden]{display:none!important}
 .tools{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
 .tabs{display:flex;gap:8px;flex-wrap:wrap}
@@ -305,7 +309,7 @@ nav button .t .sh{display:none}
 
 <main>
   <header>
-    <div><h1>🧺 오늘의 사과바구니</h1><div class="sub" id="dateline"></div><div class="sync" id="sync"></div></div>
+    <div><h1>🧺 오늘의 사과바구니</h1><div class="sub" id="dateline"></div><div class="sync" id="sync"></div><button class="syncbtn" id="authBtn" type="button">로그인</button></div>
     <button class="add" id="addBtn">🌱 새 사과 심기</button>
   </header>
 <div id="v-home">
@@ -371,15 +375,14 @@ nav button .t .sh{display:none}
 <div class="toast" id="toast"></div>
 
 <script>
-const KEY='appleFarm.v1';
+const KEY='appleFarm.v2';
 const today=new Date();today.setHours(0,0,0,0);
 const d=n=>{const x=new Date(today);x.setDate(x.getDate()+n);return x};
 const ymd=x=>x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0');
 const diff=str=>Math.round((new Date(str+'T00:00:00')-today)/864e5);
 let selDue=3,editId=null;
-const seed=()=>{const T=(id,t,n,memo)=>({id,t,date:ymd(d(n)),memo,done:false});
- const log=[];[3,4,2,5,3,1].forEach((c,i)=>{for(let k=0;k<c;k++)log.push(ymd(d(i-6)))});
- return {tasks:[T(1,'블로그 글 발행',0,'초안 마무리 후 임시저장'),T(2,'포트폴리오 수정',0,'수치 근거 다시 확인'),T(3,'면접 질문 정리',1,'예상 질문 3개'),T(4,'릴스 대본 작성',2,''),T(5,'지원서 제출',3,'사람인 공고'),T(6,'운동 30분',0,'가볍게 걷기도 OK'),T(7,'카드뉴스 시안',5,''),T(8,'영수증 정리',-1,''),T(9,'독서 20분',6,'')],log}};
+const seed=()=>{const A=(id,t,date,memo)=>({id,t,date,memo,done:false});
+ return {tasks:[A(1,'세브란스 종양내과 진료 준비','2026-12-08','의뢰서·조직슬라이드 챙김 완료 · KTX 104 08:01 부산역 → 11:19 서울역 · 진료 14:30'),A(2,'이비인후과 진료 결과 확인','2026-12-31','12/4 방문 완료 · 결과 아직 모름 · 날짜 미정'),A(3,'연애의 질주 티저 이미지 생성','2026-12-31','ChatGPT 로그인·이미지 첨부 대기 · 날짜 미정'),A(4,'밍기록 이번 주 F&B 글 2개','2026-12-12','부산 맛집·카페·베이커리'),A(5,'코페르 정산 입금 확인','2026-12-09','명세서 80,000원 12/4 발송 · 공구 12/6 종료 · 12/9 입금 확인'),A(6,'노션 면접 질문 DB','2026-12-31','날짜 미정'),A(7,'하고재비 12월 정보글 2개','2026-12-31','날짜 미정')],log:[]}};
 let store=null;try{store=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!store||!Array.isArray(store.tasks))store=seed();
 if(!Array.isArray(store.log))store.log=[];
@@ -708,10 +711,12 @@ document.addEventListener('click',e=>{
   const rk=T('[data-rok]');if(rk){const k=rk.dataset.rok;if(k==='clear'){store.tasks=[];store.log=[]}else{const sd=seed();store.tasks=sd.tasks;store.log=sd.log}tasks=store.tasks;save();hide();toast(k==='clear'?'깨끗하게 비웠어요 🌱':'샘플로 채웠어요 🌱');render()}
 });
 
-/* ---- 클라우드 동기화 (db 기능: 로그인한 본인 계정의 비공개 영역 data/users/<id>/planner) ---- */
-let remote=null,wTimer=null,wBusy=false,wAgain=false,loadTimer=null;
+/* ---- Firebase 클라우드 동기화 (구글 로그인한 본인 계정의 비공개 영역 data/users/<uid>/planner) ---- */
+const firebaseConfig={apiKey:'AIzaSyC7QnoT0CnVkQQyMlOp9W8RLAvT6mqicA8',authDomain:'apple-farm-10bb5.firebaseapp.com',projectId:'apple-farm-10bb5',storageBucket:'apple-farm-10bb5.firebasestorage.app',messagingSenderId:'407076189488',appId:'1:407076189488:web:e113eee4c94ebbd9a3c4f5'};
+let remote=null,wTimer=null,wBusy=false,wAgain=false,loadTimer=null,unsub=null;
 const setSync=k=>{const e=document.getElementById('sync');if(!e)return;e.className='sync '+(k||'');
-  e.innerHTML=k==='ok'?'<i></i>내 계정에 저장 중 · 기기 간 동기화':k==='wait'?'<i></i>동기화 확인하는 중…':k==='fail'?'<i></i>서버에 닿지 못했어요 · 이 브라우저에 임시 저장':k==='local'?'<i></i>이 브라우저에만 저장돼요':''};
+  e.innerHTML=k==='ok'?'<i></i>구글 계정으로 동기화 중':k==='wait'?'<i></i>동기화 확인하는 중…':k==='fail'?'<i></i>서버에 닿지 못했어요 · 이 브라우저에 임시 저장':k==='local'?'<i></i>로그인하면 기기 간 동기화돼요':''};
+const setAuthBtn=u=>{const b=document.getElementById('authBtn');if(!b)return;b.textContent=u?'로그아웃':'로그인';b.title=u?((u.displayName||u.email||'')+' 계정으로 로그인 중'):''};
 function pushRemote(){if(!remote)return;clearTimeout(wTimer);wTimer=setTimeout(doWrite,600)}
 async function doWrite(){
   if(wBusy){wAgain=true;return}
@@ -719,31 +724,47 @@ async function doWrite(){
   try{await remote.set({v:1,tasks:store.tasks,log:store.log,prefs:store.prefs});setSync('ok')}catch(e){setSync('fail')}
   wBusy=false;if(wAgain){wAgain=false;pushRemote()}
 }
-async function initRemote(){
-  setSync('local');
-  if(typeof claude==='undefined'||!claude.use)return;
+async function signInOut(){
+  const auth=firebase.auth();
+  if(auth.currentUser){try{await auth.signOut();toast('로그아웃했어요 · 이 브라우저에만 저장돼요')}catch(e){}return}
+  const provider=new firebase.auth.GoogleAuthProvider();
+  try{await auth.signInWithPopup(provider)}
+  catch(e){
+    if(e&&e.code==='auth/popup-closed-by-user'){toast('로그인 창을 닫았어요');return}
+    try{await auth.signInWithRedirect(provider)}
+    catch(e2){toast('로그인에 실패했어요 · 팝업을 허용하고 다시 눌러주세요')}
+  }
+}
+function initRemote(){
+  setSync('local');setAuthBtn(null);
+  if(typeof firebase==='undefined')return;
   try{
-    const [db,user]=await Promise.all([claude.use('db'),claude.use('user')]);
-    if(!db||!user)return;
-    const uid=await user.id();if(!uid)return;
-    remote=db.doc('data/users/'+uid+'/planner');
-    setSync('wait');
-    loadTimer=setTimeout(()=>setSync('fail'),10000);
-    remote.onSnapshot(snap=>{
-      if(snap.metadata.hasPendingWrites)return;
-      if(!snap.metadata.fromCache){clearTimeout(loadTimer);setSync('ok')}
-      if(snap.exists){
-        const dt=snap.data()||{};
-        const nt=Array.isArray(dt.tasks)?dt.tasks:null,nl=Array.isArray(dt.log)?dt.log:[],np=dt.prefs&&typeof dt.prefs==='object'&&!Array.isArray(dt.prefs)?dt.prefs:{};
-        if(nt&&(JSON.stringify(nt)!==JSON.stringify(store.tasks)||JSON.stringify(nl)!==JSON.stringify(store.log)||JSON.stringify(np)!==JSON.stringify(store.prefs))){
-          store.tasks=nt;store.log=nl;store.prefs=np;tasks=store.tasks;
-          try{localStorage.setItem(KEY,JSON.stringify(store))}catch(e){}
-          render();
-        }
-      }else if(!snap.metadata.fromCache){doWrite()}   // 처음이면 지금 상태(샘플/기존 로컬 데이터)를 내 계정에 올림
-    },()=>{clearTimeout(loadTimer);setSync('fail')});
+    if(!firebase.apps.length)firebase.initializeApp(firebaseConfig);
+    firebase.auth().setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(()=>{});
+    firebase.auth().onAuthStateChanged(user=>{
+      setAuthBtn(user);
+      if(unsub){unsub();unsub=null}
+      if(!user){remote=null;setSync('local');return}
+      remote=firebase.firestore().doc('data/users/'+user.uid+'/planner');
+      setSync('wait');
+      loadTimer=setTimeout(()=>setSync('fail'),10000);
+      unsub=remote.onSnapshot(snap=>{
+        if(snap.metadata.hasPendingWrites)return;
+        if(!snap.metadata.fromCache){clearTimeout(loadTimer);setSync('ok')}
+        if(snap.exists){
+          const dt=snap.data()||{};
+          const nt=Array.isArray(dt.tasks)?dt.tasks:null,nl=Array.isArray(dt.log)?dt.log:[],np=dt.prefs&&typeof dt.prefs==='object'&&!Array.isArray(dt.prefs)?dt.prefs:{};
+          if(nt&&(JSON.stringify(nt)!==JSON.stringify(store.tasks)||JSON.stringify(nl)!==JSON.stringify(store.log)||JSON.stringify(np)!==JSON.stringify(store.prefs))){
+            store.tasks=nt;store.log=nl;store.prefs=np;tasks=store.tasks;
+            try{localStorage.setItem(KEY,JSON.stringify(store))}catch(e){}
+            render();
+          }
+        }else if(!snap.metadata.fromCache){doWrite()}   // 처음이면 지금 상태(샘플/기존 로컬 데이터)를 내 계정에 올림
+      },()=>{clearTimeout(loadTimer);setSync('fail')});
+    });
   }catch(e){setSync('local')}
 }
+document.getElementById('authBtn').addEventListener('click',()=>{if(typeof firebase==='undefined'){toast('동기화 기능을 불러오지 못했어요 · 인터넷 연결을 확인해 주세요');return}signInOut()});
 
 render();
 setView(location.hash.slice(1)||'home');
